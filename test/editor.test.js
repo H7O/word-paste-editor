@@ -21,24 +21,24 @@
 
   // ────────── Focus ───────────────────────────────────────────
 
-  test("the constructor takes the focus by default, and leaves it alone with autofocus: false", function () {
+  test("the constructor leaves the focus alone by default, and takes it with autofocus: true", function () {
     var other = document.createElement("input");
     document.getElementById("stage").appendChild(other);
     T.after(function () { other.parentNode.removeChild(other); });
 
     other.focus();
     var quiet = T.mount();
-    T.make(quiet, { autofocus: false });
-    assert.ok(document.activeElement === other, "autofocus: false left the focus where it was");
+    T.make(quiet, { toolbar: true, placeholder: "p" });
+    assert.ok(document.activeElement === other, "by default the focus stays where it was");
 
     var eager = T.mount();
-    T.make(eager);
-    assert.ok(document.activeElement === eager, "the default takes the focus");
+    T.make(eager, { autofocus: true });
+    assert.ok(document.activeElement === eager, "autofocus: true takes the focus");
   });
 
   test("focus() moves the focus into the editor", function () {
     var el = T.mount();
-    var editor = T.make(el, { autofocus: false });
+    var editor = T.make(el);
     assert.ok(document.activeElement !== el);
     editor.focus();
     assert.ok(document.activeElement === el);
@@ -48,7 +48,7 @@
 
   test("tab: \"indent\" types four spaces, and the keyboard can still leave", function () {
     var el = T.mount();
-    T.make(el);
+    T.make(el, { tab: "indent" });
     T.caretToEnd(el);
 
     assert.ok(T.key(el, "Tab").defaultPrevented, "Tab is taken");
@@ -63,13 +63,15 @@
     assert.equal(T.text(el), "        ");
   });
 
-  test("tab: \"focus\" leaves Tab to the browser", function () {
-    var el = T.mount();
-    T.make(el, { tab: "focus" });
-    T.caretToEnd(el);
-    assert.ok(!T.key(el, "Tab").defaultPrevented);
-    assert.ok(!T.key(el, "Tab", { shiftKey: true }).defaultPrevented);
-    assert.equal(el.innerHTML, "");
+  test("by default, and with tab: \"focus\", Tab is left to the browser", function () {
+    [undefined, { tab: "focus" }].forEach(function (options) {
+      var el = T.mount();
+      T.make(el, options);
+      T.caretToEnd(el);
+      assert.ok(!T.key(el, "Tab").defaultPrevented);
+      assert.ok(!T.key(el, "Tab", { shiftKey: true }).defaultPrevented);
+      assert.equal(el.innerHTML, "");
+    });
   });
 
   // ────────── Paste and drop ──────────────────────────────────
@@ -288,7 +290,7 @@
 
   test("read-only: not editable, toolbar off, paste, drop and Tab ignored, and back again", function () {
     var el = T.mount("<p>fixed</p>");
-    var editor = T.make(el, { toolbar: true, readOnly: true });
+    var editor = T.make(el, { toolbar: true, readOnly: true, tab: "indent" });
     var buttons = toolbarOf(el).querySelectorAll("button");
 
     assert.equal(el.getAttribute("contenteditable"), "false");
@@ -309,6 +311,7 @@
     assert.ok(Array.prototype.every.call(buttons, function (b) { return !b.disabled; }));
     T.paste(el, { html: "<b>yes</b>" });
     assert.ok(T.text(el).indexOf("yes") >= 0);
+    assert.ok(T.key(el, "Tab").defaultPrevented, "and Tab indents again");
   });
 
   test("aria-readonly is set only on an element the page calls a text box", function () {
@@ -469,7 +472,7 @@
     });
 
     var el = T.mount("<p>keep</p>", { role: "textbox", "class": "mine" });
-    var editor = new WordPasteEditor(el, { toolbar: true, placeholder: "p", readOnly: true });
+    var editor = new WordPasteEditor(el, { toolbar: true, placeholder: "p", readOnly: true, tab: "indent" });
     assert.equal(live.selectionchange, 1);
     assert.equal(live.mousedown, 1);
     assert.equal(Object.keys(live).length, 2, "nothing else on document: " + Object.keys(live));

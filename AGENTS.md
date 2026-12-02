@@ -26,23 +26,24 @@ DOM. Constructing an editor and calling `WordCleaner.clean` need a browser.
   `wpe-empty` on it while it shows nothing, and `wpe-readonly` while read-only.
 - With `placeholder`: sets `data-placeholder`, unless the element has one. It is drawn only if
   `editor.css` is loaded.
-- **Takes the keyboard focus** unless `autofocus: false`. With several editors on a page, the
-  last one constructed ends up focused, and the page scrolls to it.
-- **Handles Tab** unless `tab: 'focus'`: Tab types four spaces. Shift+Tab, or Escape and then
-  Tab, still leaves the editor.
+- Takes the keyboard focus only with `autofocus: true`. (With several editors on a page, the
+  last one constructed then ends up focused, and the page scrolls to it.)
+- Handles Tab only with `tab: 'indent'`: Tab then types four spaces. Shift+Tab, or Escape and
+  then Tab, still leaves the editor.
 - With `toolbar`: inserts the toolbar as the element's **previous sibling**. The element needs a
   parent, and a framework component should render a wrapper around the element. Adds two
   listeners on `document` (`selectionchange`, `mousedown`).
 - Adds listeners on the element: `paste`, `dragstart`, `drop`, `dragover`, `input`, and
-  `keydown` unless `tab: 'focus'`.
+  `keydown` with `tab: 'indent'`.
 
 `destroy()` removes the toolbar and every listener, removes the classes, and sets
 `contenteditable`, `data-placeholder` and `aria-readonly` back to what they were before the
 constructor ran. The content stays. Create, destroy, create on one element is safe (React
 StrictMode).
 
-**In an application or a form, pass `autofocus: false` and `tab: 'focus'`.** Version 2.0 makes
-both the default.
+**Version 1.x had the opposite defaults: `autofocus: true` and `tab: 'indent'`.** Check which
+major version is installed before relying on either. Passing both options explicitly works the
+same in 1.2 and in 2.
 
 ### Options and defaults
 
@@ -52,8 +53,8 @@ both the default.
 | `placeholder` | none | Needs `editor.css` |
 | `toolbar` | `false` | `true`, or button names with `'|'` as a separator. Needs `toolbar.css` |
 | `linkSchemes` | `['http','https','mailto']` | For links typed in the link box, pasted or dropped |
-| `autofocus` | `true` | `false` in 2.0 |
-| `tab` | `'indent'` | or `'focus'`; `'focus'` in 2.0 |
+| `autofocus` | `false` | `true` in 1.x |
+| `tab` | `'focus'` | or `'indent'`, which was the default in 1.x |
 | `readOnly` | `false` | |
 | `images` | `true` | `false`: a paste or drop keeps no picture |
 | `fonts` | `true` | `false`: a paste or drop keeps no font family or size |

@@ -37,13 +37,13 @@ What can come out of a paste is listed under [What a paste keeps](#what-a-paste-
 ### CDN (quickest)
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/word-paste-editor@1/dist/word-cleaner.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/word-paste-editor@1/dist/editor.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/word-paste-editor@2/dist/word-cleaner.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/word-paste-editor@2/dist/editor.min.js"></script>
 
 <!-- Only if you use the placeholder option -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/word-paste-editor@1/dist/editor.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/word-paste-editor@2/dist/editor.css">
 <!-- Only if you turn on the toolbar -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/word-paste-editor@1/dist/toolbar.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/word-paste-editor@2/dist/toolbar.css">
 ```
 
 ### npm
@@ -105,19 +105,28 @@ Copy `dist/editor.min.js` and `dist/word-cleaner.min.js` into your project and i
 
 ### In a form or an application
 
-The defaults suit a page that is nothing but the editor. Inside a form or a larger page, turn two of them off:
+The defaults are made for this: the editor does not take the focus when it is created, and Tab moves on to the next field.
 
 ```js
 const editor = new WordPasteEditor(element, {
-  autofocus: false,   // do not take the focus when created
-  tab: 'focus',       // Tab moves on to the next field
   toolbar: true,
   placeholder: 'Describe the change…',
   onChange: (html) => save(html)
 });
 ```
 
-Both become the defaults in 2.0, so passing them now also keeps your code working then.
+### On a page that is nothing but the editor
+
+There you may want the cursor in the editor right away, and Tab to indent:
+
+```js
+new WordPasteEditor('#editor', {
+  autofocus: true,   // take the focus when created
+  tab: 'indent'      // Tab types four spaces; Shift+Tab, or Escape then Tab, still leaves
+});
+```
+
+These two were the defaults in 1.x. See [Upgrading from 1.x](#upgrading-from-1x).
 
 ### Standalone Cleaner
 
@@ -147,8 +156,8 @@ Creates an editor on the given element (an element, or a CSS selector).
 | `placeholder` | `string` | none | Text shown while the editor is empty. Needs `editor.css` |
 | `toolbar` | `boolean \| string[]` | `false` | Show a formatting toolbar: `true` for every button, or an array of button names. See [Toolbar](#toolbar) |
 | `linkSchemes` | `string[]` | `["http", "https", "mailto"]` | Schemes a link may have, whether it is typed in the toolbar's link box, pasted or dropped. Any other link keeps its text and loses its `<a>` |
-| `autofocus` | `boolean` | `true` | Take the keyboard focus when the editor is created. **Becomes `false` in 2.0** |
-| `tab` | `"indent" \| "focus"` | `"indent"` | What Tab does. `"indent"` types four spaces; Shift+Tab, or Escape and then Tab, leaves the editor. `"focus"` moves to the next field. **Becomes `"focus"` in 2.0** |
+| `autofocus` | `boolean` | `false` | Take the keyboard focus when the editor is created |
+| `tab` | `"focus" \| "indent"` | `"focus"` | What Tab does. `"focus"` moves to the next field, as in any form. `"indent"` types four spaces; Shift+Tab, or Escape and then Tab, leaves the editor |
 | `readOnly` | `boolean` | `false` | Start read-only. See `setReadOnly` |
 | `images` | `boolean` | `true` | `false`: a paste or drop keeps no picture |
 | `fonts` | `boolean` | `true` | `false`: a paste or drop keeps no font family or size, so the text takes your page's font |
@@ -159,7 +168,7 @@ Creates an editor on the given element (an element, or a CSS selector).
 
 - The element becomes `contenteditable` and gets the class `wpe-editor` (plus `wpe-empty` while it shows nothing, and `wpe-readonly` while read-only).
 - With `placeholder`, the element gets a `data-placeholder` attribute, unless it has one already.
-- By default the element takes the keyboard focus (`autofocus`) and handles Tab (`tab`).
+- With `autofocus: true` the element takes the keyboard focus. With `tab: 'indent'` it handles the Tab key.
 - With `toolbar`, a toolbar element is inserted as the element's **previous sibling**, so the element needs a parent. In a framework component, give the element a wrapper of its own.
 - With `toolbar`, two listeners are added on `document` (`selectionchange`, `mousedown`).
 
@@ -324,8 +333,6 @@ export default function RichTextEditor({ value, onChange, placeholder, readOnly 
   useEffect(() => {
     const instance = new WordPasteEditor(host.current, {
       toolbar: true,
-      autofocus: false,
-      tab: 'focus',
       placeholder,
       onChange: (html) => { reported.current = html; changed.current(html); },
     });
@@ -408,6 +415,10 @@ The tests run in a real browser, because the editor needs one: `test/run.js` ope
 ## Browser Support
 
 Works in all modern browsers (Chrome, Firefox, Edge, Safari). Uses only standard Web APIs: `DOMParser`, `contenteditable`, `Selection`/`Range`, `document.execCommand`.
+
+## Upgrading from 1.x
+
+Version 2 changes two defaults and nothing else. Creating an editor no longer takes the keyboard focus, and Tab moves on to the next field instead of typing four spaces. If your page relied on the old behaviour, pass `autofocus: true` and `tab: 'indent'`. If you already pass both options, nothing changes for you.
 
 ## Changes
 

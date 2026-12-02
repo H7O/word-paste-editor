@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.0.0
+
+Two defaults change. Everything else is the same as 1.2.0.
+
+- **`autofocus` is now `false` by default.** Creating an editor no longer takes the keyboard
+  focus, and so no longer scrolls the page to it. For the old behaviour, pass
+  `autofocus: true`.
+- **`tab` is now `"focus"` by default.** Tab moves on to the next field, as in any form,
+  instead of typing four spaces. For the old behaviour, pass `tab: "indent"`.
+
+If you already pass both options, nothing changes for you. If you load the package from a CDN
+with `@1` in the address, you stay on 1.x until you change it to `@2`.
+
 ## 1.2.0
 
 Nothing in this version changes how an existing page behaves, apart from the fixes listed

@@ -4,9 +4,8 @@ import WordCleaner = require("./word-cleaner");
  * A minimal contenteditable HTML editor that cleans what is pasted from
  * Microsoft Word.
  *
- * Constructing one changes the element: it becomes `contenteditable`, gets the
- * class `wpe-editor`, and by default takes the keyboard focus (see
- * `autofocus`). With `toolbar`, a toolbar element is inserted as the
+ * Constructing one changes the element: it becomes `contenteditable` and gets
+ * the class `wpe-editor`. With `toolbar`, a toolbar element is inserted as the
  * element's previous sibling. `destroy()` undoes all of it.
  */
 declare class WordPasteEditor {
@@ -78,18 +77,18 @@ declare namespace WordPasteEditor {
     linkSchemes?: string[];
 
     /**
-     * Take the keyboard focus when the editor is created. Default `true`.
-     * In 2.0 the default becomes `false`: pass it explicitly.
+     * Take the keyboard focus when the editor is created. Default `false`.
+     * (In 1.x the default was `true`.)
      */
     autofocus?: boolean;
 
     /**
-     * What the Tab key does. `"indent"` types four spaces; Shift+Tab, or
-     * Escape and then Tab, leaves the editor. `"focus"` moves to the next
-     * field, as in any form. Default `"indent"`. In 2.0 the default becomes
-     * `"focus"`: pass it explicitly.
+     * What the Tab key does. `"focus"` moves to the next field, as in any
+     * form. `"indent"` types four spaces; Shift+Tab, or Escape and then Tab,
+     * leaves the editor. Default `"focus"`. (In 1.x the default was
+     * `"indent"`.)
      */
-    tab?: "indent" | "focus";
+    tab?: "focus" | "indent";
 
     /** Start read-only. See `setReadOnly`. Default `false`. */
     readOnly?: boolean;

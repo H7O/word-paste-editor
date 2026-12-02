@@ -15,11 +15,10 @@
  *   is typed in the toolbar's link box, pasted or dropped. Default
  *   ["http", "https", "mailto"].
  * @param {boolean} [options.autofocus] - Take the keyboard focus when the
- *   editor is created. Default true (it becomes false in 2.0).
- * @param {string} [options.tab] - What the Tab key does. "indent": types four
- *   spaces; Escape and then Tab, or Shift+Tab, leaves the editor. "focus":
- *   moves to the next field, as in any form. Default "indent" (it becomes
- *   "focus" in 2.0).
+ *   editor is created. Default false.
+ * @param {string} [options.tab] - What the Tab key does. "focus": moves to the
+ *   next field, as in any form. "indent": types four spaces; Shift+Tab, or
+ *   Escape and then Tab, leaves the editor. Default "focus".
  * @param {boolean} [options.readOnly] - Start read-only. See setReadOnly.
  * @param {boolean} [options.images] - false: a paste or drop keeps no picture.
  * @param {boolean} [options.fonts] - false: a paste or drop keeps no font
@@ -94,7 +93,7 @@
     this._handlers = {};
     this._setupPaste();
     this._setupDrop();
-    if (options.tab !== "focus") this._setupKeyboard();
+    if (options.tab === "indent") this._setupKeyboard();
     this._setupInput();
 
     this._toolbar = null;
@@ -115,7 +114,7 @@
     this._reported = this._onChange ? this.getHTML() : "";
     this._syncEmpty();
 
-    if (options.autofocus !== false) this.focus();
+    if (options.autofocus) this.focus();
   }
 
   /** Attributes of the element that the editor sets, and destroy() puts back. */
