@@ -34,6 +34,8 @@ The cleaner is still not a security boundary: see the Security section of the RE
   focus back, as everywhere else. Escape followed by Tab moves it forward. A keyboard user can
   now always leave the editor.
 - Coming back from the source view fires `input`, because the content may have been edited.
+- Dragging selected text inside the editor moves it, as in any text box. Before, the editor
+  inserted a copy and left the original where it was.
 
 ### New
 

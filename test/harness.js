@@ -82,6 +82,7 @@
   }
 
   function transfer(data) {
+    if (data instanceof DataTransfer) return data; // an ongoing drag's own data
     var dt = new DataTransfer();
     if (data.html) dt.setData("text/html", data.html);
     if (data.text) dt.setData("text/plain", data.text);

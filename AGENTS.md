@@ -33,8 +33,8 @@ DOM. Constructing an editor and calling `WordCleaner.clean` need a browser.
 - With `toolbar`: inserts the toolbar as the element's **previous sibling**. The element needs a
   parent, and a framework component should render a wrapper around the element. Adds two
   listeners on `document` (`selectionchange`, `mousedown`).
-- Adds listeners on the element: `paste`, `drop`, `dragover`, `input`, and `keydown` unless
-  `tab: 'focus'`.
+- Adds listeners on the element: `paste`, `dragstart`, `drop`, `dragover`, `input`, and
+  `keydown` unless `tab: 'focus'`.
 
 `destroy()` removes the toolbar and every listener, removes the classes, and sets
 `contenteditable`, `data-placeholder` and `aria-readonly` back to what they were before the
@@ -76,6 +76,8 @@ Static: `WordPasteEditor.WordCleaner`.
 - `transformPaste` sees every HTML paste and drop after cleaning, and pasted plain text after
   escaping. A plain-text drop and a picture-only paste are left to the browser and do not pass
   through it; `images: false` refuses the picture-only ones.
+- Text dragged from one place in the editor to another is moved by the browser itself. It is
+  not cleaned again and does not pass through `transformPaste`; `input` and `onChange` fire.
 
 ### The HTML contract
 

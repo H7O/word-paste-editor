@@ -98,6 +98,34 @@
     assert.ok(!/mso-|class=/i.test(el.innerHTML));
   });
 
+  test("text dragged inside the editor is the browser's to move, and is not inserted again", function () {
+    var el = T.mount("<p>one two</p>");
+    T.make(el);
+    var other = T.mount();
+    T.make(other, { autofocus: false });
+
+    // A drag that starts in the editor: the browser fills in the data, the editor marks it
+    var data = new DataTransfer();
+    data.setData("text/html", "<b>two</b>");
+    data.setData("text/plain", "two");
+    el.dispatchEvent(new DragEvent("dragstart", { dataTransfer: data, bubbles: true, cancelable: true }));
+
+    var over = new DragEvent("dragover", { dataTransfer: data, bubbles: true, cancelable: true });
+    el.dispatchEvent(over);
+    assert.ok(!over.defaultPrevented, "dragging over its own editor is left to the browser");
+
+    assert.ok(!T.drop(el, data).defaultPrevented, "and so is the drop: the browser moves the text");
+    assert.equal(el.innerHTML, "<p>one two</p>", "the editor did not insert a second copy");
+
+    // Dropped on another editor, the same drag is new content there
+    assert.ok(T.drop(other, data).defaultPrevented);
+    assert.ok(T.text(other).indexOf("two") >= 0);
+
+    // And a drag from outside is still cleaned and inserted
+    assert.ok(T.drop(el, { html: "<i>from outside</i>" }).defaultPrevented);
+    assert.ok(T.text(el).indexOf("from outside") >= 0);
+  });
+
   test("pasted plain text is inserted as text", function () {
     var el = T.mount();
     T.make(el);

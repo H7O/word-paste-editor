@@ -355,8 +355,21 @@
 
   WordPasteEditor.prototype._setupDrop = function () {
     var self = this;
+
+    // A drag that starts inside this editor carries a type of its own. When
+    // it is dropped back inside, the browser moves the text, as in any text
+    // box. Inserting it here as well would leave the original behind: a copy.
+    var ownType = "application/x-wpe-" + Math.random().toString(36).slice(2);
+    function isOwnDrag(e) {
+      var types = e.dataTransfer && e.dataTransfer.types;
+      return !!types && Array.prototype.indexOf.call(types, ownType) >= 0;
+    }
+    this._handlers.dragstart = function (e) {
+      try { e.dataTransfer.setData(ownType, "1"); } catch (err) { /* nothing to mark */ }
+    };
+
     this._handlers.drop = function (e) {
-      if (self._readOnly) return;
+      if (self._readOnly || isOwnDrag(e)) return;
 
       var dt = e.dataTransfer;
       if (!dt) return;
@@ -390,10 +403,12 @@
     };
 
     this._handlers.dragover = function (e) {
-      if (self._readOnly) return; // not a place to drop on
+      // Read-only: not a place to drop on. Its own text: the browser's to move.
+      if (self._readOnly || isOwnDrag(e)) return;
       e.preventDefault();
     };
 
+    this._editor.addEventListener("dragstart", this._handlers.dragstart);
     this._editor.addEventListener("drop", this._handlers.drop);
     this._editor.addEventListener("dragover", this._handlers.dragover);
   };
@@ -930,6 +945,7 @@
   WordPasteEditor.prototype.destroy = function () {
     var el = this._editor;
     el.removeEventListener("paste", this._handlers.paste);
+    el.removeEventListener("dragstart", this._handlers.dragstart);
     el.removeEventListener("drop", this._handlers.drop);
     el.removeEventListener("dragover", this._handlers.dragover);
     el.removeEventListener("input", this._handlers.input);
