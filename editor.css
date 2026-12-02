@@ -1,0 +1,14 @@
+/* word-paste-editor – styles for the editor element itself.
+   The editor adds the class "wpe-editor" to its element, "wpe-empty" while the
+   element shows nothing, and "wpe-readonly" while it is read-only. */
+
+/* The placeholder option. It floats and takes no height, so the cursor and the
+   first typed character sit where the placeholder's first character was. */
+.wpe-editor.wpe-empty::before {
+    content: attr(data-placeholder);
+    float: left;
+    float: inline-start; /* right-to-left editors: start from the right */
+    height: 0;
+    color: var(--wpe-placeholder, #6b7280);
+    pointer-events: none;
+}

@@ -1,4 +1,24 @@
-/* word-paste-editor – formatting toolbar (new WordPasteEditor(el, { toolbar: true })) */
+/* word-paste-editor – formatting toolbar (new WordPasteEditor(el, { toolbar: true }))
+
+   Every colour is a custom property with the default as its fallback, so a
+   themed page sets a few variables instead of overriding these rules:
+
+     --wpe-bg                 toolbar background
+     --wpe-fg                 toolbar text and icons
+     --wpe-border             borders: toolbar, separators, popovers, inputs
+     --wpe-hover-bg           a button under the pointer
+     --wpe-active-bg          a pressed button, or one whose popover is open
+     --wpe-active-fg          text and icon of a hovered or pressed button
+     --wpe-active-border      border of a hovered or pressed button
+     --wpe-focus-ring         keyboard focus outline
+     --wpe-pop-bg             popover background, and its buttons and inputs
+     --wpe-pop-fg             popover text
+     --wpe-primary-bg         the popover's main button ("Insert link")
+     --wpe-primary-fg         its text
+     --wpe-primary-hover-bg   the same button under the pointer
+     --wpe-danger             error text in the link popover
+
+   Set them on .wpe-toolbar or on anything above it. */
 
 .wpe-toolbar {
     position: relative;
@@ -8,13 +28,13 @@
     gap: 2px;
     box-sizing: border-box;
     padding: 4px;
-    border: 1px solid #ccc;
+    border: 1px solid var(--wpe-border, #ccc);
     border-bottom: none;
     border-radius: 6px 6px 0 0;
-    background: #f9fafb;
+    background: var(--wpe-bg, #f9fafb);
     font-family: inherit;
     font-size: 13px;
-    color: #374151;
+    color: var(--wpe-fg, #374151);
 }
 
 .wpe-tb-btn {
@@ -36,19 +56,19 @@
 }
 
 .wpe-tb-btn:hover {
-    background: #e8f0f8;
-    border-color: #a8c4df;
-    color: #005596;
+    background: var(--wpe-hover-bg, #e8f0f8);
+    border-color: var(--wpe-active-border, #a8c4df);
+    color: var(--wpe-active-fg, #005596);
 }
 
 .wpe-tb-btn.is-active,
 .wpe-tb-btn[aria-expanded="true"] {
-    background: #dbe7f3;
-    border-color: #a8c4df;
-    color: #005596;
+    background: var(--wpe-active-bg, #dbe7f3);
+    border-color: var(--wpe-active-border, #a8c4df);
+    color: var(--wpe-active-fg, #005596);
 }
 
-/* While the source view is showing */
+/* In the source view, and while the editor is read-only */
 .wpe-tb-btn:disabled {
     background: transparent;
     border-color: transparent;
@@ -60,7 +80,7 @@
 .wpe-tb-btn:focus-visible,
 .wpe-tb-swatch:focus-visible,
 .wpe-tb-textbtn:focus-visible {
-    outline: 2px solid #3b82f6;
+    outline: 2px solid var(--wpe-focus-ring, #3b82f6);
     outline-offset: 1px;
 }
 
@@ -93,7 +113,7 @@
     width: 1px;
     height: 20px;
     margin: 0 4px;
-    background: #d1d5db;
+    background: var(--wpe-border, #d1d5db);
 }
 
 /* The editor's top corners meet the toolbar. */
@@ -110,9 +130,10 @@
     z-index: 1000;
     margin-top: 2px;
     padding: 8px;
-    border: 1px solid #d1d5db;
+    border: 1px solid var(--wpe-border, #d1d5db);
     border-radius: 6px;
-    background: #fff;
+    background: var(--wpe-pop-bg, #fff);
+    color: var(--wpe-pop-fg, inherit);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
 }
 
@@ -133,7 +154,7 @@
 }
 
 .wpe-tb-swatch:hover {
-    outline: 2px solid #005596;
+    outline: 2px solid var(--wpe-active-fg, #005596);
     outline-offset: 1px;
 }
 
@@ -147,30 +168,30 @@
 .wpe-tb-textbtn {
     padding: 4px 10px;
     margin: 0;
-    border: 1px solid #d1d5db;
+    border: 1px solid var(--wpe-border, #d1d5db);
     border-radius: 4px;
-    background: #fff;
-    color: #374151;
+    background: var(--wpe-pop-bg, #fff);
+    color: var(--wpe-pop-fg, #374151);
     font: inherit;
     cursor: pointer;
 }
 
 .wpe-tb-textbtn:hover {
-    background: #e8f0f8;
-    border-color: #a8c4df;
-    color: #005596;
+    background: var(--wpe-hover-bg, #e8f0f8);
+    border-color: var(--wpe-active-border, #a8c4df);
+    color: var(--wpe-active-fg, #005596);
 }
 
 .wpe-tb-primary {
-    background: #005596;
-    border-color: #005596;
-    color: #fff;
+    background: var(--wpe-primary-bg, #005596);
+    border-color: var(--wpe-primary-bg, #005596);
+    color: var(--wpe-primary-fg, #fff);
 }
 
 .wpe-tb-primary:hover {
-    background: #00467c;
-    border-color: #00467c;
-    color: #fff;
+    background: var(--wpe-primary-hover-bg, #00467c);
+    border-color: var(--wpe-primary-hover-bg, #00467c);
+    color: var(--wpe-primary-fg, #fff);
 }
 
 .wpe-tb-more {
@@ -184,7 +205,7 @@
     width: 24px;
     height: 20px;
     padding: 0;
-    border: 1px solid #d1d5db;
+    border: 1px solid var(--wpe-border, #d1d5db);
     border-radius: 3px;
     background: none;
     cursor: pointer;
@@ -200,15 +221,18 @@
 .wpe-tb-label input[type="text"] {
     width: 300px;
     padding: 5px 8px;
-    border: 1px solid #d1d5db;
+    border: 1px solid var(--wpe-border, #d1d5db);
     border-radius: 4px;
+    /* Field and FieldText are what a browser gives a text box anyway */
+    background: var(--wpe-pop-bg, Field);
+    color: var(--wpe-pop-fg, FieldText);
     font: inherit;
     font-weight: normal;
 }
 
 .wpe-tb-err {
     margin-top: 6px;
-    color: #b91c1c;
+    color: var(--wpe-danger, #b91c1c);
     font-size: 12px;
 }
 

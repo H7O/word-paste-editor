@@ -2,16 +2,34 @@
  * WordPasteEditor – minimal contenteditable HTML editor with Word-paste support.
  * Zero dependencies (uses WordCleaner from word-cleaner.js).
  *
- * @param {string|HTMLElement} element - The contenteditable element or CSS selector.
+ * @param {string|HTMLElement} element - The element to edit in, or a CSS selector.
  * @param {Object} [options]
  * @param {string|HTMLElement} [options.sourceView] - Textarea element or selector for HTML source view.
  * @param {string|HTMLElement} [options.sourceToggle] - Button element or selector to toggle source view.
- * @param {string} [options.placeholder] - Placeholder text for the editor.
+ * @param {string} [options.placeholder] - Text shown while the editor is empty.
+ *   Needs editor.css.
  * @param {boolean|string[]} [options.toolbar] - Show a formatting toolbar above the
  *   editor: true for every button, or an array of button names ("|" for a separator).
  *   Needs toolbar.css. Off by default.
- * @param {string[]} [options.linkSchemes] - Link schemes the toolbar accepts.
- *   Default ["http", "https"].
+ * @param {string[]} [options.linkSchemes] - Schemes a link may have, whether it
+ *   is typed in the toolbar's link box, pasted or dropped. Default
+ *   ["http", "https", "mailto"].
+ * @param {boolean} [options.autofocus] - Take the keyboard focus when the
+ *   editor is created. Default true (it becomes false in 2.0).
+ * @param {string} [options.tab] - What the Tab key does. "indent": types four
+ *   spaces; Escape and then Tab, or Shift+Tab, leaves the editor. "focus":
+ *   moves to the next field, as in any form. Default "indent" (it becomes
+ *   "focus" in 2.0).
+ * @param {boolean} [options.readOnly] - Start read-only. See setReadOnly.
+ * @param {boolean} [options.images] - false: a paste or drop keeps no picture.
+ * @param {boolean} [options.fonts] - false: a paste or drop keeps no font
+ *   family or size.
+ * @param {function(string): string} [options.transformPaste] - Called with the
+ *   HTML a paste or drop is about to insert, already cleaned. What it returns
+ *   is inserted; "" inserts nothing.
+ * @param {function(string): void} [options.onChange] - Called with the
+ *   editor's HTML after a person changed it: typing, paste, drop, the toolbar,
+ *   or the source view. Not called for setHTML.
  */
 (function (root, factory) {
   if (typeof define === "function" && define.amd) {
@@ -34,6 +52,29 @@
 
     options = options || {};
     this._isSourceMode = false;
+    this._readOnly = false;
+    this._onChange = typeof options.onChange === "function" ? options.onChange : null;
+    this._transformPaste =
+      typeof options.transformPaste === "function" ? options.transformPaste : null;
+
+    var schemes = (options.linkSchemes || ["http", "https", "mailto"]).map(function (s) {
+      return String(s).toLowerCase();
+    });
+
+    // What a paste or a drop keeps (see WordCleaner.clean)
+    this._cleanOptions = {
+      images: options.images !== false,
+      fonts: options.fonts !== false,
+      linkSchemes: schemes
+    };
+
+    // The attributes the editor changes, as it found them, for destroy()
+    this._before = {};
+    for (var i = 0; i < OWN_ATTRS.length; i++) {
+      this._before[OWN_ATTRS[i]] = this._editor.getAttribute(OWN_ATTRS[i]);
+    }
+
+    this._editor.classList.add("wpe-editor");
 
     if (!this._editor.isContentEditable) {
       this._editor.contentEditable = "true";
@@ -53,16 +94,15 @@
     this._handlers = {};
     this._setupPaste();
     this._setupDrop();
-    this._setupKeyboard();
+    if (options.tab !== "focus") this._setupKeyboard();
+    this._setupInput();
 
     this._toolbar = null;
     if (options.toolbar) {
       this._toolbar = createToolbar(
         this._editor,
         options.toolbar === true ? DEFAULT_TOOLBAR : options.toolbar,
-        (options.linkSchemes || ["http", "https"]).map(function (s) {
-          return String(s).toLowerCase();
-        })
+        schemes
       );
     }
 
@@ -70,11 +110,81 @@
       this._setupSourceToggle();
     }
 
-    this._editor.focus();
+    if (options.readOnly) this.setReadOnly(true);
+
+    this._reported = this._onChange ? this.getHTML() : "";
+    this._syncEmpty();
+
+    if (options.autofocus !== false) this.focus();
   }
+
+  /** Attributes of the element that the editor sets, and destroy() puts back. */
+  var OWN_ATTRS = ["contenteditable", "data-placeholder", "aria-readonly"];
 
   function resolve(el) {
     return typeof el === "string" ? document.querySelector(el) : el;
+  }
+
+  /**
+   * Tell listeners that the content changed. Typing and document.execCommand
+   * fire "input" by themselves; an edit made straight in the DOM does not.
+   */
+  function dispatchInput(el) {
+    var ev;
+    try { ev = new Event("input", { bubbles: true }); }
+    catch (e) { ev = document.createEvent("Event"); ev.initEvent("input", true, false); }
+    el.dispatchEvent(ev);
+  }
+
+  // ────────── Change tracking ────────────────────────────────
+
+  WordPasteEditor.prototype._setupInput = function () {
+    var self = this;
+    this._handlers.input = function () {
+      self._syncEmpty();
+      if (!self._onChange) return;
+      var html = self.getHTML();
+      if (html === self._reported) return; // one edit can fire "input" twice
+      self._reported = html;
+      self._onChange(html);
+    };
+    this._editor.addEventListener("input", this._handlers.input);
+  };
+
+  /** Mark the element while it shows nothing, for the placeholder's CSS. */
+  WordPasteEditor.prototype._syncEmpty = function () {
+    this._editor.classList.toggle("wpe-empty", isEmpty(this._editor));
+  };
+
+  /** Tags that carry formatting and show nothing by themselves. */
+  var SHOWS_NOTHING = {
+    SPAN: true, B: true, STRONG: true, I: true, EM: true, U: true, S: true,
+    STRIKE: true, FONT: true, A: true, SUB: true, SUP: true
+  };
+
+  /**
+   * True when the element shows nothing: no text, no picture, table or list,
+   * and no second line. After a person deletes everything a browser leaves a
+   * <br> behind, alone or inside one <p> or <div>, and that still counts as
+   * empty.
+   */
+  function isEmpty(el) {
+    var walker = document.createTreeWalker(el, 5, null, false); // elements and text
+    var breaks = 0;
+    var blocks = 0;
+    var node;
+    while ((node = walker.nextNode())) {
+      if (node.nodeType === 3) {
+        if (/[^ \t\n\r\u200B\uFEFF]/.test(node.nodeValue)) return false;
+      } else if (node.tagName === "BR") {
+        if (++breaks > 1) return false;
+      } else if (node.tagName === "P" || node.tagName === "DIV") {
+        if (++blocks > 1) return false;
+      } else if (!SHOWS_NOTHING[node.tagName]) {
+        return false;
+      }
+    }
+    return true;
   }
 
   // ────────── Paste handling ─────────────────────────────────
@@ -82,6 +192,8 @@
   WordPasteEditor.prototype._setupPaste = function () {
     var self = this;
     this._handlers.paste = function (e) {
+      if (self._readOnly) return;
+
       var clipboardData = e.clipboardData || window.clipboardData;
       if (!clipboardData) return;
 
@@ -90,20 +202,31 @@
 
       if (html) {
         e.preventDefault();
-        self._insertHTML(WordCleaner.clean(html));
+        self._insertPasted(WordCleaner.clean(html, self._cleanOptions));
         return;
       }
 
       if (plainText && !html) {
         e.preventDefault();
         var escaped = escapeHTML(plainText).replace(/\n/g, "<br>");
-        self._insertHTML(escaped);
+        self._insertPasted(escaped);
+        return;
       }
+
+      // Neither HTML nor text: a copied picture or a file, which the browser
+      // would insert as an <img>.
+      if (!self._cleanOptions.images) e.preventDefault();
     };
     this._editor.addEventListener("paste", this._handlers.paste);
   };
 
-  // ────────── Insertion helper ───────────────────────────────
+  // ────────── Insertion helpers ──────────────────────────────
+
+  /** Insert pasted or dropped HTML, after the embedder's own hook saw it. */
+  WordPasteEditor.prototype._insertPasted = function (html) {
+    if (this._transformPaste) html = this._transformPaste(html);
+    if (html && typeof html === "string") this._insertHTML(html);
+  };
 
   WordPasteEditor.prototype._insertHTML = function (html) {
     if (
@@ -114,9 +237,11 @@
       return;
     }
 
+    // No insertHTML command: insert through the DOM, which fires no "input"
     var sel = window.getSelection();
     if (!sel || sel.rangeCount === 0) {
       this._editor.innerHTML += html;
+      dispatchInput(this._editor);
       return;
     }
 
@@ -134,6 +259,7 @@
       sel.removeAllRanges();
       sel.addRange(newRange);
     }
+    dispatchInput(this._editor);
   };
 
   function escapeHTML(text) {
@@ -156,16 +282,26 @@
         self._toggle.textContent = "View Editor";
         self._sourceView.focus();
       } else {
-        self._editor.innerHTML = self._sourceView.value;
+        // While read-only the source is for reading: nothing comes back
+        if (!self._readOnly) self._editor.innerHTML = self._sourceView.value;
         self._sourceView.style.display = "none";
         self._editor.style.display = "block";
         self._toggle.textContent = "View Source";
+        // The person may have edited the source: that is a change
+        if (!self._readOnly) dispatchInput(self._editor);
         self._editor.focus();
       }
 
-      if (self._toolbar) setToolbarDisabled(self._toolbar, self._isSourceMode);
+      self._syncToolbar();
     };
     this._toggle.addEventListener("click", this._handlers.toggle);
+  };
+
+  /** The toolbar is for editing: off in the source view and while read-only. */
+  WordPasteEditor.prototype._syncToolbar = function () {
+    if (this._toolbar) {
+      setToolbarDisabled(this._toolbar, this._isSourceMode || this._readOnly);
+    }
   };
 
   // ────────── Simple HTML formatter for source view ──────────
@@ -220,13 +356,21 @@
   WordPasteEditor.prototype._setupDrop = function () {
     var self = this;
     this._handlers.drop = function (e) {
+      if (self._readOnly) return;
+
       var dt = e.dataTransfer;
       if (!dt) return;
 
       var html = dt.getData("text/html");
+      if (!html && !self._cleanOptions.images && dt.files && dt.files.length) {
+        // A dropped file, which the browser would insert as an <img>
+        e.preventDefault();
+        return;
+      }
+
       if (html) {
         e.preventDefault();
-        var cleaned = WordCleaner.clean(html);
+        var cleaned = WordCleaner.clean(html, self._cleanOptions);
         var range;
         if (document.caretRangeFromPoint) {
           range = document.caretRangeFromPoint(e.clientX, e.clientY);
@@ -241,11 +385,12 @@
           sel.addRange(range);
         }
 
-        self._insertHTML(cleaned);
+        self._insertPasted(cleaned);
       }
     };
 
     this._handlers.dragover = function (e) {
+      if (self._readOnly) return; // not a place to drop on
       e.preventDefault();
     };
 
@@ -255,13 +400,27 @@
 
   // ────────── Keyboard shortcuts ─────────────────────────────
 
+  /**
+   * Tab types four spaces (the "indent" setting of the tab option). A
+   * keyboard user must still be able to leave the editor: Shift+Tab goes
+   * back as usual, and Escape followed by Tab goes on to the next field.
+   */
   WordPasteEditor.prototype._setupKeyboard = function () {
     var self = this;
+    var leaving = false; // Escape was pressed: the next Tab is the browser's
     this._handlers.keydown = function (e) {
-      if (e.key === "Tab") {
-        e.preventDefault();
-        self._insertHTML("&nbsp;&nbsp;&nbsp;&nbsp;");
+      if (e.key === "Escape") {
+        leaving = true;
+        return;
       }
+      var leave = leaving;
+      leaving = false;
+
+      if (e.key !== "Tab" || leave || self._readOnly) return;
+      if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+
+      e.preventDefault();
+      self._insertHTML("&nbsp;&nbsp;&nbsp;&nbsp;");
     };
     this._editor.addEventListener("keydown", this._handlers.keydown);
   };
@@ -278,6 +437,8 @@
     underline: { cmd: "underline", title: "Underline (Ctrl+U)", state: true },
     color: { color: "foreColor", title: "Text colour", initial: "#c00000" },
     highlight: { color: "hiliteColor", title: "Highlight colour", initial: "#ffff00", none: true },
+    bulletList: { cmd: "insertUnorderedList", title: "Bulleted list", state: true },
+    numberedList: { cmd: "insertOrderedList", title: "Numbered list", state: true },
     alignLeft: { cmd: "justifyLeft", title: "Align left", state: true },
     alignCenter: { cmd: "justifyCenter", title: "Centre", state: true },
     alignRight: { cmd: "justifyRight", title: "Align right", state: true },
@@ -291,6 +452,7 @@
   var DEFAULT_TOOLBAR = [
     "bold", "italic", "underline", "|",
     "color", "highlight", "|",
+    "bulletList", "numberedList", "|",
     "alignLeft", "alignCenter", "alignRight", "justify", "|",
     "link", "unlink", "|",
     "clear"
@@ -312,6 +474,8 @@
     underline: '<span class="wpe-tb-glyph" style="text-decoration:underline">U</span>',
     color: '<span class="wpe-tb-glyph">A</span><span class="wpe-tb-bar"></span>',
     highlight: svg("M10 2.5l3.5 3.5-6 6H4v-3.5zM8.5 4l3.5 3.5") + '<span class="wpe-tb-bar"></span>',
+    bulletList: svg("M2.6 4h.8M2.6 8h.8M2.6 12h.8M6.5 4H14M6.5 8H14M6.5 12H14"),
+    numberedList: svg("M2.4 3.2l1.1-.7v3.6M2.2 9.9c.1-1.3 2.3-1.2 2.3.1 0 .9-2.3 1.5-2.3 2.9h2.4M7 4h7M7 8h7M7 12h7"),
     alignLeft: svg("M2 3h12M2 6.5h8M2 10h12M2 13.5h8"),
     alignCenter: svg("M2 3h12M4 6.5h8M2 10h12M4 13.5h8"),
     alignRight: svg("M2 3h12M6 6.5h8M2 10h12M6 13.5h8"),
@@ -372,7 +536,7 @@
     if (st.bar.parentNode) st.bar.parentNode.removeChild(st.bar);
   }
 
-  /** Grey the buttons out while the source view is showing. */
+  /** Grey the buttons out: in the source view, and while read-only. */
   function setToolbarDisabled(st, disabled) {
     closePopover(st);
     for (var name in st.buttons) st.buttons[name].disabled = disabled;
@@ -685,10 +849,7 @@
   // Code that saves the editor's HTML listens for "input". execCommand fires
   // it already, but direct DOM edits (updating an existing link) do not.
   function changed(st) {
-    var ev;
-    try { ev = new Event("input", { bubbles: true }); }
-    catch (e) { ev = document.createEvent("Event"); ev.initEvent("input", true, false); }
-    st.el.dispatchEvent(ev);
+    dispatchInput(st.el);
   }
 
   function refresh(st) {
@@ -725,23 +886,71 @@
     return this._editor.innerHTML;
   };
 
-  /** Set the editor's HTML content. */
+  /**
+   * Set the editor's HTML content. The HTML is used as it is, not cleaned,
+   * and no "input" event or onChange call follows: the caller knows what it
+   * set.
+   */
   WordPasteEditor.prototype.setHTML = function (html) {
     this._editor.innerHTML = html;
+    if (this._isSourceMode) this._sourceView.value = formatHTML(this._editor.innerHTML);
+    if (this._onChange) this._reported = this._editor.innerHTML;
+    this._syncEmpty();
   };
 
-  /** Remove all event listeners and clean up. */
+  /** Move the keyboard focus into the editor. */
+  WordPasteEditor.prototype.focus = function () {
+    if (this._isSourceMode) this._sourceView.focus();
+    else this._editor.focus();
+  };
+
+  /**
+   * Make the editor read-only, or editable again. While read-only the
+   * element is not editable, the toolbar's buttons are disabled, and paste
+   * and drop are ignored. setHTML still works.
+   */
+  WordPasteEditor.prototype.setReadOnly = function (readOnly) {
+    var el = this._editor;
+    this._readOnly = !!readOnly;
+    el.contentEditable = this._readOnly ? "false" : "true";
+    el.classList.toggle("wpe-readonly", this._readOnly);
+    // aria-readonly belongs to a text box: only where the page says it is one
+    if (el.getAttribute("role") === "textbox") {
+      if (this._readOnly) el.setAttribute("aria-readonly", "true");
+      else el.removeAttribute("aria-readonly");
+    }
+    if (this._sourceView) this._sourceView.readOnly = this._readOnly;
+    this._syncToolbar();
+  };
+
+  /**
+   * Remove the toolbar and every event listener, and put the element back as
+   * the constructor found it. The content stays.
+   */
   WordPasteEditor.prototype.destroy = function () {
-    this._editor.removeEventListener("paste", this._handlers.paste);
-    this._editor.removeEventListener("drop", this._handlers.drop);
-    this._editor.removeEventListener("dragover", this._handlers.dragover);
-    this._editor.removeEventListener("keydown", this._handlers.keydown);
+    var el = this._editor;
+    el.removeEventListener("paste", this._handlers.paste);
+    el.removeEventListener("drop", this._handlers.drop);
+    el.removeEventListener("dragover", this._handlers.dragover);
+    el.removeEventListener("input", this._handlers.input);
+    if (this._handlers.keydown) {
+      el.removeEventListener("keydown", this._handlers.keydown);
+    }
     if (this._toggle && this._handlers.toggle) {
       this._toggle.removeEventListener("click", this._handlers.toggle);
     }
     if (this._toolbar) {
       destroyToolbar(this._toolbar);
       this._toolbar = null;
+    }
+
+    el.classList.remove("wpe-editor");
+    el.classList.remove("wpe-empty");
+    el.classList.remove("wpe-readonly");
+    for (var i = 0; i < OWN_ATTRS.length; i++) {
+      var before = this._before[OWN_ATTRS[i]];
+      if (before === null) el.removeAttribute(OWN_ATTRS[i]);
+      else el.setAttribute(OWN_ATTRS[i], before);
     }
   };
 

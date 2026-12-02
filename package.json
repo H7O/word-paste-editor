@@ -1,30 +1,44 @@
 {
   "name": "word-paste-editor",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "A zero-dependency HTML editor that properly handles paste from Microsoft Word — preserving tables, cell colors, fonts, formatting, and more. Toolbar-free by default, with an optional formatting toolbar.",
   "main": "dist/editor.js",
+  "types": "dist/editor.d.ts",
   "exports": {
-    ".": "./dist/editor.js",
-    "./cleaner": "./dist/word-cleaner.js",
-    "./toolbar.css": "./dist/toolbar.css"
+    ".": {
+      "types": "./dist/editor.d.ts",
+      "default": "./dist/editor.js"
+    },
+    "./cleaner": {
+      "types": "./dist/word-cleaner.d.ts",
+      "default": "./dist/word-cleaner.js"
+    },
+    "./toolbar.css": "./dist/toolbar.css",
+    "./editor.css": "./dist/editor.css"
   },
   "files": [
     "dist/",
     "editor.js",
     "word-cleaner.js",
     "toolbar.css",
+    "editor.css",
+    "editor.d.ts",
+    "word-cleaner.d.ts",
     "editor.html",
+    "AGENTS.md",
+    "CHANGELOG.md",
     "LICENSE",
     "README.md"
   ],
   "scripts": {
     "build:editor": "terser editor.js -o dist/editor.min.js --comments \"/^!/\" --compress --mangle",
     "build:cleaner": "terser word-cleaner.js -o dist/word-cleaner.min.js --comments \"/^!/\" --compress --mangle",
-    "copy:editor": "node -e \"require('fs').copyFileSync('editor.js','dist/editor.js')\"",
-    "copy:cleaner": "node -e \"require('fs').copyFileSync('word-cleaner.js','dist/word-cleaner.js')\"",
-    "copy:css": "node -e \"require('fs').copyFileSync('toolbar.css','dist/toolbar.css')\"",
-    "build": "node -e \"require('fs').mkdirSync('dist',{recursive:true})\" && npm run copy:editor && npm run copy:cleaner && npm run copy:css && npm run build:editor && npm run build:cleaner",
-    "demo": "npx serve ."
+    "copy": "node -e \"var fs=require('fs');fs.mkdirSync('dist',{recursive:true});['editor.js','word-cleaner.js','toolbar.css','editor.css','editor.d.ts','word-cleaner.d.ts'].forEach(function(f){fs.copyFileSync(f,'dist/'+f)})\"",
+    "build": "npm run copy && npm run build:editor && npm run build:cleaner",
+    "test": "node test/run.js",
+    "test:record": "node test/run.js --record",
+    "demo": "npx serve .",
+    "prepublishOnly": "npm test && npm run build"
   },
   "repository": {
     "type": "git",

@@ -6,6 +6,10 @@
  *
  * Usage:
  *   const clean = WordCleaner.clean(dirtyHtml);
+ *   const plain = WordCleaner.clean(dirtyHtml, { images: false, fonts: false });
+ *
+ * The cleaner tidies. It is not a security boundary: sanitise the HTML again
+ * where it is stored or shown to other people.
  */
 (function (root, factory) {
   if (typeof define === "function" && define.amd) {
@@ -106,6 +110,39 @@
     KEEP_SET[p] = true;
   });
 
+  // ───────────────────────── options ──────────────────────────
+
+  /** Link schemes a paste keeps when clean() is not told otherwise. */
+  var DEFAULT_LINK_SCHEMES = ["http", "https", "mailto"];
+
+  /** A style value that can load a picture: url(...), image-set(...). */
+  var LOADS_IMAGE = /\\|\b(?:url|image|image-set|cross-fade)\s*\(/i;
+
+  /** The options of clean(), with the defaults filled in. */
+  function readOptions(options) {
+    options = options || {};
+    return {
+      images: options.images !== false,
+      fonts: options.fonts !== false,
+      schemes: (options.linkSchemes || DEFAULT_LINK_SCHEMES).map(function (s) {
+        return String(s).toLowerCase();
+      }),
+    };
+  }
+
+  /**
+   * The scheme of a link address the way a browser reads it, in lower case,
+   * or "" when it has none (a relative address, "#top"). Browsers ignore
+   * spaces and control characters around an address, and tabs and line
+   * breaks anywhere in it, so "java\tscript:" is "javascript".
+   */
+  function urlScheme(url) {
+    var m = /^([a-z][a-z0-9+.\-]*):/i.exec(
+      String(url).replace(/[\u0000-\u0020]+/g, "")
+    );
+    return m ? m[1].toLowerCase() : "";
+  }
+
   // ──────────── MSO → standard CSS conversions ───────────────
 
   /**
@@ -158,9 +195,16 @@
   /**
    * Parse an inline style string, keep only white-listed properties plus any
    * MSO-converted properties, and return a cleaned style string.
+   *
+   * @param {string} styleText
+   * @param {Object} [opts] - From readOptions. Without it, fonts and
+   *   pictures are kept.
    */
-  function cleanStyle(styleText) {
+  function cleanStyle(styleText, opts) {
     if (!styleText) return "";
+
+    var dropFonts = !!opts && !opts.fonts;
+    var dropImages = !!opts && !opts.images;
 
     // First extract any MSO conversions from the raw text
     var msoExtras = convertMsoProperties(styleText);
@@ -185,9 +229,12 @@
       if (prop === "text-autospace") continue;
       if (prop === "word-break") continue; // Word-inserted
 
-      if (KEEP_SET[prop]) {
-        kept[prop] = val;
-      }
+      if (!KEEP_SET[prop]) continue;
+      if (dropFonts && (prop === "font-family" || prop === "font-size")) continue;
+      // "background: url(...)" is a picture too
+      if (dropImages && LOADS_IMAGE.test(val)) continue;
+
+      kept[prop] = val;
     }
 
     // Merge MSO-converted extras (they take lower precedence — don't overwrite
@@ -459,7 +506,9 @@
       var li = ownerDoc.createElement("li");
       li.innerHTML = item.content;
 
-      while (stack.length > 1 && stack[stack.length - 1].level >= item.level) {
+      // Leave the lists that are deeper than this item. A list on the item's
+      // own level stays open: the item is its next entry.
+      while (stack.length > 1 && stack[stack.length - 1].level > item.level) {
         stack.pop();
       }
 
@@ -579,8 +628,11 @@
 
   /**
    * Walk the DOM tree, cleaning each node in-place.
+   *
+   * @param {Node} node
+   * @param {Object} opts - From readOptions.
    */
-  function cleanNode(node) {
+  function cleanNode(node, opts) {
     if (node.nodeType === 3) return; // text node – keep as-is
     if (node.nodeType === 8) {
       // comment – remove
@@ -602,7 +654,7 @@
 
     // 2. Handle <o:p> – typically just wraps &nbsp;, unwrap it
     if (tag === "O:P") {
-      unwrapNode(node);
+      unwrapAndClean(node, opts);
       return;
     }
 
@@ -612,29 +664,46 @@
       return;
     }
 
-    // 4. Handle <font> — migrate to <span> with style
+    // 4. Handle <font> — migrate to <span> with style, and go on with the
+    //    span: the <font> itself is no longer in the tree
     if (tag === "FONT") {
-      convertFontToSpan(node);
-      // after conversion the node is now a <span>, continue cleaning children
+      node = convertFontToSpan(node);
       tag = "SPAN";
     }
 
-    // 5. If tag not in allow-list, unwrap
-    if (!ALLOW_TAGS[tag]) {
-      unwrapNode(node);
+    // 5. A picture, when the caller wants none
+    if (tag === "IMG" && !opts.images) {
+      node.parentNode && node.parentNode.removeChild(node);
       return;
     }
 
-    // 6. Clean attributes
-    cleanAttributes(node);
-
-    // 7. Recurse children (iterate backwards because we may remove/unwrap)
-    var children = Array.prototype.slice.call(node.childNodes);
-    for (var i = 0; i < children.length; i++) {
-      cleanNode(children[i]);
+    // 6. If tag not in allow-list, unwrap. What was inside it still has to
+    //    be cleaned: it is content like any other.
+    if (!ALLOW_TAGS[tag]) {
+      unwrapAndClean(node, opts);
+      return;
     }
 
-    // 8. Remove empty spans/divs that contribute nothing
+    // 7. Clean attributes
+    cleanAttributes(node, opts);
+
+    // 8. Recurse children (over a copy, because cleaning removes and unwraps)
+    var children = Array.prototype.slice.call(node.childNodes);
+    for (var i = 0; i < children.length; i++) {
+      cleanNode(children[i], opts);
+    }
+
+    // 9. A link is kept only when its scheme is allowed. Any other link, and
+    //    an anchor without an address (Word's bookmarks), keeps its text.
+    if (tag === "A") {
+      var href = node.getAttribute("href");
+      if (href === null || opts.schemes.indexOf(urlScheme(href)) < 0) {
+        unwrapNode(node);
+        return;
+      }
+    }
+
+    // 10. Remove empty spans/divs that contribute nothing
     if (
       (tag === "SPAN" || tag === "DIV") &&
       !node.hasAttribute("style") &&
@@ -644,7 +713,7 @@
       return;
     }
 
-    // 9. Unwrap spans that have no style (they're just noise)
+    // 11. Unwrap spans that have no style (they're just noise)
     if (tag === "SPAN" && !node.getAttribute("style")) {
       unwrapNode(node);
     }
@@ -660,7 +729,19 @@
     parent.removeChild(node);
   }
 
-  /** Convert <font color=X face=Y size=Z> into <span style="...">. */
+  /** Unwrap a tag that is not kept, then clean what was inside it. */
+  function unwrapAndClean(node, opts) {
+    var children = Array.prototype.slice.call(node.childNodes);
+    unwrapNode(node);
+    for (var i = 0; i < children.length; i++) {
+      cleanNode(children[i], opts);
+    }
+  }
+
+  /**
+   * Convert <font color=X face=Y size=Z> into <span style="...">.
+   * Returns the span that took the font's place.
+   */
   function convertFontToSpan(font) {
     var span = document.createElement("span");
     var style = [];
@@ -685,10 +766,11 @@
     }
 
     font.parentNode && font.parentNode.replaceChild(span, font);
+    return span;
   }
 
   /** Remove disallowed attributes; clean the style attribute. */
-  function cleanAttributes(node) {
+  function cleanAttributes(node, opts) {
     var attrs = Array.prototype.slice.call(node.attributes);
     for (var i = 0; i < attrs.length; i++) {
       var name = attrs[i].name.toLowerCase();
@@ -696,7 +778,7 @@
         // Remove all Word classes
         node.removeAttribute("class");
       } else if (name === "style") {
-        var cleaned = cleanStyle(attrs[i].value);
+        var cleaned = cleanStyle(attrs[i].value, opts);
         if (cleaned) {
           node.setAttribute("style", cleaned);
         } else {
@@ -769,11 +851,20 @@
    * sanitisation is applied (just stripping scripts/styles and dangerous attrs).
    *
    * @param {string} html - Raw HTML from clipboard.
+   * @param {Object} [options]
+   * @param {boolean} [options.images=true] - false drops pictures: <img>, and
+   *   style values that load one, such as "background: url(...)".
+   * @param {boolean} [options.fonts=true] - false drops font-family and
+   *   font-size, so the text takes the font of the page it is pasted into.
+   * @param {string[]} [options.linkSchemes] - Schemes a link may have. A link
+   *   with any other scheme, or with none, loses its <a> and keeps its text.
+   *   Default ["http", "https", "mailto"].
    * @returns {string} Cleaned HTML string.
    */
-  function clean(html) {
+  function clean(html, options) {
     if (!html) return "";
 
+    var opts = readOptions(options);
     var fromWord = isWordHTML(html);
     var listDefs = {};
 
@@ -792,7 +883,7 @@
     // Walk and clean all nodes
     var children = Array.prototype.slice.call(doc.body.childNodes);
     for (var i = 0; i < children.length; i++) {
-      cleanNode(children[i]);
+      cleanNode(children[i], opts);
     }
 
     if (fromWord) {

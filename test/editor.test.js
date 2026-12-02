@@ -1,0 +1,488 @@
+/* Tests of WordPasteEditor in a real page: focus, keys, paste, drop, toolbar, life cycle. */
+(function () {
+  "use strict";
+
+  var T = WPETest;
+  var test = T.test;
+  var assert = T.assert;
+
+  /** Let queued events run: "selectionchange" is delivered a moment after the selection moved. */
+  function tick() {
+    return new Promise(function (resolve) { setTimeout(resolve, 30); });
+  }
+
+  function toolbarOf(el) {
+    return el.parentNode.querySelector(".wpe-toolbar");
+  }
+
+  function button(el, name) {
+    return toolbarOf(el).querySelector(".wpe-tb-" + name);
+  }
+
+  // ────────── Focus ───────────────────────────────────────────
+
+  test("the constructor takes the focus by default, and leaves it alone with autofocus: false", function () {
+    var other = document.createElement("input");
+    document.getElementById("stage").appendChild(other);
+    T.after(function () { other.parentNode.removeChild(other); });
+
+    other.focus();
+    var quiet = T.mount();
+    T.make(quiet, { autofocus: false });
+    assert.ok(document.activeElement === other, "autofocus: false left the focus where it was");
+
+    var eager = T.mount();
+    T.make(eager);
+    assert.ok(document.activeElement === eager, "the default takes the focus");
+  });
+
+  test("focus() moves the focus into the editor", function () {
+    var el = T.mount();
+    var editor = T.make(el, { autofocus: false });
+    assert.ok(document.activeElement !== el);
+    editor.focus();
+    assert.ok(document.activeElement === el);
+  });
+
+  // ────────── Tab ─────────────────────────────────────────────
+
+  test("tab: \"indent\" types four spaces, and the keyboard can still leave", function () {
+    var el = T.mount();
+    T.make(el);
+    T.caretToEnd(el);
+
+    assert.ok(T.key(el, "Tab").defaultPrevented, "Tab is taken");
+    assert.equal(T.text(el), "    ");
+
+    assert.ok(!T.key(el, "Tab", { shiftKey: true }).defaultPrevented, "Shift+Tab is the browser's: it goes back");
+    assert.equal(T.text(el), "    ");
+
+    T.key(el, "Escape");
+    assert.ok(!T.key(el, "Tab").defaultPrevented, "after Escape, Tab is the browser's: it goes on");
+    assert.ok(T.key(el, "Tab").defaultPrevented, "and only that one Tab");
+    assert.equal(T.text(el), "        ");
+  });
+
+  test("tab: \"focus\" leaves Tab to the browser", function () {
+    var el = T.mount();
+    T.make(el, { tab: "focus" });
+    T.caretToEnd(el);
+    assert.ok(!T.key(el, "Tab").defaultPrevented);
+    assert.ok(!T.key(el, "Tab", { shiftKey: true }).defaultPrevented);
+    assert.equal(el.innerHTML, "");
+  });
+
+  // ────────── Paste and drop ──────────────────────────────────
+
+  test("a list pasted from Word keeps the numbers Word showed", function () {
+    var el = T.mount();
+    T.make(el);
+    var ev = T.paste(el, { html: WPE_FIXTURES.numberedList, text: "the plain text is not used" });
+    assert.ok(ev.defaultPrevented, "the editor handles the paste itself");
+
+    var text = T.text(el);
+    ["1. Collect the requirements", "2. Agree on the scope", "(a) With the client",
+      "(b) With the delivery team", "3. Write the plan", "4. Sign off"
+    ].forEach(function (line) {
+      assert.ok(text.indexOf(line) >= 0, "missing: " + line);
+    });
+    assert.ok(!/mso-|class=|<o:p/i.test(el.innerHTML), "nothing of Word's markup is left");
+  });
+
+  test("a drop is cleaned like a paste", function () {
+    var el = T.mount();
+    T.make(el);
+    var ev = T.drop(el, { html: WPE_FIXTURES.bullets });
+    assert.ok(ev.defaultPrevented);
+    assert.equal(el.querySelectorAll("ul").length, 3, "one list per level");
+    assert.ok(!/mso-|class=/i.test(el.innerHTML));
+  });
+
+  test("pasted plain text is inserted as text", function () {
+    var el = T.mount();
+    T.make(el);
+    T.paste(el, { text: "a <b> & c\nsecond line" });
+    assert.equal(el.querySelectorAll("b").length, 0);
+    assert.ok(el.innerHTML.indexOf("a &lt;b&gt; &amp; c<br>second line") >= 0, el.innerHTML);
+  });
+
+  test("a pasted javascript: link loses its link and keeps its text", function () {
+    var el = T.mount();
+    T.make(el);
+    T.paste(el, { html: '<p>See <a href="javascript:alert(1)">this</a> and <a href="https://example.com/">that</a>.</p>' });
+    var links = el.querySelectorAll("a");
+    assert.equal(links.length, 1);
+    assert.equal(links[0].getAttribute("href"), "https://example.com/");
+    assert.ok(T.text(el).indexOf("See this and that.") >= 0);
+  });
+
+  test("linkSchemes applies to pasted and dropped links too", function () {
+    var html = '<p><a href="https://a.example/">a</a> <a href="http://b.example/">b</a> <a href="mailto:c@example.com">c</a></p>';
+
+    var byDefault = T.mount();
+    T.make(byDefault);
+    T.paste(byDefault, { html: html });
+    assert.equal(byDefault.querySelectorAll("a").length, 3, "http, https and mailto are the default");
+
+    var strict = T.mount();
+    T.make(strict, { linkSchemes: ["https"] });
+    T.paste(strict, { html: html });
+    T.drop(strict, { html: html });
+    var hrefs = Array.prototype.map.call(strict.querySelectorAll("a"), function (a) { return a.getAttribute("href"); });
+    assert.equal(hrefs.join(" "), "https://a.example/ https://a.example/");
+  });
+
+  test("images: false and fonts: false shape what a paste keeps", function () {
+    var html = '<p style="font-family: Arial; font-size: 20pt; color: red">text<img src="https://example.com/a.png" alt=""></p>';
+
+    var plain = T.mount();
+    T.make(plain, { images: false, fonts: false });
+    T.paste(plain, { html: html });
+    assert.equal(plain.querySelectorAll("img").length, 0);
+    assert.ok(!/font-family|font-size/.test(plain.innerHTML), plain.innerHTML);
+    assert.ok(/color:\s*red/.test(plain.innerHTML), "the colour stays");
+
+    // A copied picture has neither HTML nor text: the browser would insert an <img>
+    assert.ok(T.paste(plain, {}).defaultPrevented, "a picture-only paste is refused");
+
+    var rich = T.mount();
+    T.make(rich);
+    T.paste(rich, { html: html });
+    assert.equal(rich.querySelectorAll("img").length, 1);
+    assert.ok(/font-family/.test(rich.innerHTML));
+    assert.ok(!T.paste(rich, {}).defaultPrevented, "by default a picture-only paste is the browser's");
+  });
+
+  test("transformPaste sees the cleaned HTML and decides what is inserted", function () {
+    var seen = [];
+    var el = T.mount();
+    T.make(el, {
+      transformPaste: function (html) {
+        seen.push(html);
+        return html.replace(/secret/g, "****");
+      }
+    });
+
+    T.paste(el, { html: '<p onclick="x()" class="c">a secret</p>' });
+    assert.equal(seen[0], "<p>a secret</p>", "it gets the HTML after cleaning");
+    assert.ok(T.text(el).indexOf("a ****") >= 0, "what it returns is inserted");
+
+    T.paste(el, { text: "plain <secret>" });
+    assert.equal(seen[1], "plain &lt;secret&gt;", "pasted plain text passes through it, escaped");
+
+    T.drop(el, { html: "<b>dropped secret</b>" });
+    assert.equal(seen[2], "<b>dropped secret</b>", "and so does a drop");
+    assert.ok(T.text(el).indexOf("secret") < 0);
+
+    var closed = T.mount();
+    T.make(closed, { transformPaste: function () { return ""; } });
+    var inputs = T.count(closed, "input");
+    var ev = T.paste(closed, { html: "<p>anything</p>" });
+    assert.ok(ev.defaultPrevented, "the browser does not paste either");
+    assert.equal(closed.innerHTML, "", "an empty string inserts nothing");
+    assert.equal(inputs.n, 0);
+  });
+
+  // ────────── Change events ───────────────────────────────────
+
+  test("\"input\" fires for typing, paste and the toolbar, and not for setHTML", async function () {
+    var el = T.mount();
+    var editor = T.make(el, { toolbar: true });
+    var inputs = T.count(el, "input");
+
+    editor.setHTML("<p>set</p>");
+    assert.equal(inputs.n, 0, "setHTML is silent");
+    assert.equal(editor.getHTML(), "<p>set</p>");
+
+    T.type(el, "x");
+    assert.equal(inputs.n, 1, "typing");
+
+    T.paste(el, { html: "<i>pasted</i>" });
+    assert.ok(inputs.n >= 2, "paste");
+
+    var before = inputs.n;
+    T.selectAll(el);
+    await tick();
+    button(el, "bold").click();
+    assert.ok(inputs.n > before, "a toolbar action");
+    assert.ok(el.querySelector("b, strong") || /font-weight/.test(el.innerHTML), "and the text is bold");
+  });
+
+  test("onChange is called once per change with the HTML, and not for setHTML", async function () {
+    var calls = [];
+    var el = T.mount();
+    var editor = T.make(el, { toolbar: true, onChange: function (html) { calls.push(html); } });
+
+    editor.setHTML("<p>start</p>");
+    assert.equal(calls.length, 0, "setHTML is silent");
+
+    T.type(el, "!");
+    assert.equal(calls.length, 1, "typing");
+    assert.equal(calls[0], el.innerHTML);
+
+    T.paste(el, { html: "<i>pasted</i>" });
+    assert.equal(calls.length, 2, "paste");
+
+    T.selectAll(el);
+    await tick();
+    button(el, "bold").click();
+    assert.equal(calls.length, 3, "one call for one toolbar action, although it fires \"input\" twice");
+    assert.equal(calls[2], editor.getHTML());
+
+    editor.setHTML(calls[2]);
+    assert.equal(calls.length, 3, "still silent");
+  });
+
+  test("an edit in the source view comes back as a change", function () {
+    var el = T.mount("<p>one</p>");
+    var source = document.createElement("textarea");
+    var toggle = document.createElement("button");
+    toggle.type = "button";
+    el.parentNode.appendChild(source);
+    el.parentNode.appendChild(toggle);
+
+    var calls = [];
+    T.make(el, { sourceView: source, sourceToggle: toggle, toolbar: true, onChange: function (html) { calls.push(html); } });
+    var inputs = T.count(el, "input");
+
+    toggle.click();
+    assert.ok(button(el, "bold").disabled, "the toolbar is off in the source view");
+    source.value = "<p>edited</p>";
+    toggle.click();
+
+    assert.equal(el.innerHTML, "<p>edited</p>");
+    assert.equal(inputs.n, 1);
+    assert.equal(calls.length, 1);
+    assert.ok(!button(el, "bold").disabled);
+  });
+
+  // ────────── Read-only ───────────────────────────────────────
+
+  test("read-only: not editable, toolbar off, paste, drop and Tab ignored, and back again", function () {
+    var el = T.mount("<p>fixed</p>");
+    var editor = T.make(el, { toolbar: true, readOnly: true });
+    var buttons = toolbarOf(el).querySelectorAll("button");
+
+    assert.equal(el.getAttribute("contenteditable"), "false");
+    assert.ok(el.classList.contains("wpe-readonly"));
+    assert.ok(Array.prototype.every.call(buttons, function (b) { return b.disabled; }), "every toolbar button is disabled");
+
+    assert.ok(!T.paste(el, { html: "<b>no</b>" }).defaultPrevented);
+    assert.ok(!T.drop(el, { html: "<b>no</b>" }).defaultPrevented);
+    assert.ok(!T.key(el, "Tab").defaultPrevented);
+    assert.equal(el.innerHTML, "<p>fixed</p>");
+
+    editor.setHTML("<p>set while read-only</p>");
+    assert.equal(el.innerHTML, "<p>set while read-only</p>", "setHTML still works");
+
+    editor.setReadOnly(false);
+    assert.equal(el.getAttribute("contenteditable"), "true");
+    assert.ok(!el.classList.contains("wpe-readonly"));
+    assert.ok(Array.prototype.every.call(buttons, function (b) { return !b.disabled; }));
+    T.paste(el, { html: "<b>yes</b>" });
+    assert.ok(T.text(el).indexOf("yes") >= 0);
+  });
+
+  test("aria-readonly is set only on an element the page calls a text box", function () {
+    var box = T.mount("", { role: "textbox" });
+    var editor = T.make(box, { autofocus: false });
+    editor.setReadOnly(true);
+    assert.equal(box.getAttribute("aria-readonly"), "true");
+    editor.setReadOnly(false);
+    assert.equal(box.getAttribute("aria-readonly"), null);
+
+    var plain = T.mount();
+    T.make(plain, { autofocus: false, readOnly: true });
+    assert.equal(plain.getAttribute("aria-readonly"), null);
+  });
+
+  // ────────── Placeholder ─────────────────────────────────────
+
+  test("the placeholder shows while the editor is empty, also after everything was deleted", function () {
+    var el = T.mount();
+    var editor = T.make(el, { placeholder: "Type here" });
+    function shown() { return getComputedStyle(el, "::before").content; }
+
+    assert.equal(el.getAttribute("data-placeholder"), "Type here");
+    assert.ok(el.classList.contains("wpe-editor"));
+    assert.ok(el.classList.contains("wpe-empty"));
+    assert.equal(shown(), '"Type here"', "editor.css draws it");
+
+    T.type(el, "a");
+    assert.ok(!el.classList.contains("wpe-empty"));
+    assert.equal(shown(), "none");
+
+    T.selectAll(el);
+    document.execCommand("delete");
+    assert.ok(el.classList.contains("wpe-empty"), "deleted by a person: " + JSON.stringify(el.innerHTML));
+
+    var states = [
+      ["<br>", true], ["<p><br></p>", true], ["<div><br></div>", true], [" \n ", true], ["<b></b>", true],
+      ["<p><br></p><p><br></p>", false], ["text", false], ["&nbsp;", false],
+      ['<img src="data:,">', false], ["<ul><li><br></li></ul>", false], ["<table><tr><td></td></tr></table>", false], ["<hr>", false]
+    ];
+    states.forEach(function (state) {
+      editor.setHTML(state[0]);
+      assert.equal(el.classList.contains("wpe-empty"), state[1], "empty for " + JSON.stringify(state[0]));
+    });
+  });
+
+  // ────────── Toolbar ─────────────────────────────────────────
+
+  test("the list buttons make real lists", async function () {
+    var el = T.mount("<div>one</div><div>two</div>");
+    T.make(el, { toolbar: ["bulletList", "numberedList"] });
+
+    T.selectAll(el);
+    await tick();
+    button(el, "bulletList").click();
+    assert.equal(el.querySelectorAll("ul > li").length, 2);
+    await tick();
+    assert.equal(button(el, "bulletList").getAttribute("aria-pressed"), "true", "the button shows the list is on");
+
+    button(el, "numberedList").click();
+    assert.equal(el.querySelectorAll("ol > li").length, 2);
+    assert.equal(el.querySelectorAll("ul").length, 0);
+  });
+
+  test("toolbar: true shows every button", function () {
+    var el = T.mount();
+    T.make(el, { toolbar: true });
+    var names = Array.prototype.map.call(toolbarOf(el).querySelectorAll(".wpe-tb-btn"), function (b) {
+      return b.className.replace("wpe-tb-btn wpe-tb-", "");
+    });
+    assert.equal(names.join(" "),
+      "bold italic underline color highlight bulletList numberedList alignLeft alignCenter alignRight justify link unlink clear");
+    assert.ok(toolbarOf(el).nextSibling === el, "the toolbar sits just before the editor element");
+  });
+
+  test("the link box accepts only the allowed schemes", async function () {
+    var el = T.mount();
+    T.make(el, { toolbar: ["link"] });
+    T.caretToEnd(el);
+    await tick();
+
+    function enter(address) {
+      if (!toolbarOf(el).querySelector(".wpe-tb-linkpop")) button(el, "link").click();
+      var pop = toolbarOf(el).querySelector(".wpe-tb-linkpop");
+      pop.querySelector("input").value = address;
+      pop.querySelector(".wpe-tb-primary").click();
+      return toolbarOf(el).querySelector(".wpe-tb-linkpop");
+    }
+
+    var stillOpen = enter("javascript:alert(1)");
+    assert.ok(stillOpen && !stillOpen.querySelector(".wpe-tb-err").hidden, "refused, with a message");
+    assert.equal(el.querySelectorAll("a").length, 0);
+
+    assert.ok(!enter("example.com/page"), "accepted: the box closes");
+    assert.equal(el.querySelector("a").getAttribute("href"), "https://example.com/page", "a bare domain gets https://");
+
+    T.caretToEnd(el);
+    await tick();
+    enter("someone@example.com");
+    assert.equal(el.querySelectorAll("a")[1].getAttribute("href"), "mailto:someone@example.com", "a bare address gets mailto:");
+  });
+
+  test("inside a form, the toolbar never submits it and adds no field to it", async function () {
+    var form = document.createElement("form");
+    var submits = 0;
+    form.addEventListener("submit", function (e) { e.preventDefault(); submits++; });
+    document.getElementById("stage").appendChild(form);
+    T.after(function () { form.parentNode.removeChild(form); });
+
+    var el = document.createElement("div");
+    form.appendChild(el);
+    T.make(el, { toolbar: true });
+    T.caretToEnd(el);
+    await tick();
+
+    ["color", "link"].forEach(function (name) {
+      button(el, name).click(); // opens its popover
+      var pop = toolbarOf(el).querySelector(".wpe-tb-pop");
+      Array.prototype.forEach.call(pop.querySelectorAll("button"), function (b) {
+        assert.equal(b.type, "button", name + " popover");
+      });
+      Array.prototype.forEach.call(pop.querySelectorAll("input"), function (i) {
+        assert.equal(i.name, "", "an input without a name is not sent with the form");
+      });
+      if (name === "link") {
+        var enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+        pop.querySelector("input").dispatchEvent(enter);
+        assert.ok(enter.defaultPrevented, "Enter in the link box does not reach the form");
+      }
+      button(el, name).click(); // closes it
+    });
+
+    Array.prototype.forEach.call(toolbarOf(el).querySelectorAll("button"), function (b) {
+      assert.equal(b.type, "button");
+      b.click();
+    });
+    assert.equal(submits, 0);
+  });
+
+  // ────────── Life cycle ──────────────────────────────────────
+
+  test("destroy() removes the toolbar and every listener, and puts the element back", function () {
+    // Count the listeners the editor keeps on document
+    var live = {};
+    var add = document.addEventListener;
+    var remove = document.removeEventListener;
+    document.addEventListener = function (type) {
+      live[type] = (live[type] || 0) + 1;
+      return add.apply(document, arguments);
+    };
+    document.removeEventListener = function (type) {
+      live[type] = (live[type] || 0) - 1;
+      return remove.apply(document, arguments);
+    };
+    T.after(function () {
+      document.addEventListener = add;
+      document.removeEventListener = remove;
+    });
+
+    var el = T.mount("<p>keep</p>", { role: "textbox", "class": "mine" });
+    var editor = new WordPasteEditor(el, { toolbar: true, placeholder: "p", readOnly: true });
+    assert.equal(live.selectionchange, 1);
+    assert.equal(live.mousedown, 1);
+    assert.equal(Object.keys(live).length, 2, "nothing else on document: " + Object.keys(live));
+
+    editor.destroy();
+    assert.equal(live.selectionchange, 0);
+    assert.equal(live.mousedown, 0);
+    assert.equal(toolbarOf(el), null);
+    assert.equal(el.getAttribute("contenteditable"), null);
+    assert.equal(el.getAttribute("data-placeholder"), null);
+    assert.equal(el.getAttribute("aria-readonly"), null);
+    assert.equal(el.className, "mine");
+    assert.equal(el.innerHTML, "<p>keep</p>", "the content stays");
+
+    var inputs = T.count(el, "input");
+    assert.ok(!T.paste(el, { html: "<b>x</b>" }).defaultPrevented, "no paste handler is left");
+    assert.ok(!T.key(el, "Tab").defaultPrevented, "nor a key handler");
+    assert.equal(inputs.n, 0);
+
+    // What the page itself had set stays as the page set it
+    var own = T.mount("", { contenteditable: "true", "data-placeholder": "the page's own" });
+    new WordPasteEditor(own, { placeholder: "not used", autofocus: false }).destroy();
+    assert.equal(own.getAttribute("contenteditable"), "true");
+    assert.equal(own.getAttribute("data-placeholder"), "the page's own");
+  });
+
+  test("create, destroy, create on one element leaves one working editor (React StrictMode)", function () {
+    var el = T.mount();
+    var options = { toolbar: true, autofocus: false, tab: "focus", placeholder: "p" };
+
+    new WordPasteEditor(el, options).destroy();
+    var editor = T.make(el, options);
+
+    assert.equal(el.parentNode.querySelectorAll(".wpe-toolbar").length, 1);
+    assert.equal(el.getAttribute("contenteditable"), "true");
+    assert.ok(el.classList.contains("wpe-empty"));
+
+    var inputs = T.count(el, "input");
+    T.paste(el, { html: "<p>once</p>" });
+    assert.equal(T.text(el).split("once").length - 1, 1, "pasted once, not twice");
+    assert.equal(inputs.n, 1);
+    assert.equal(editor.getHTML(), el.innerHTML);
+  });
+})();

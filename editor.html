@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>HTML Editor</title>
+<link rel="stylesheet" href="editor.css">
 <link rel="stylesheet" href="toolbar.css">
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -63,12 +64,6 @@
     box-shadow: 0 0 0 2px rgba(74, 158, 255, 0.15);
   }
 
-  .editor[data-placeholder]:empty::before {
-    content: attr(data-placeholder);
-    color: #aaa;
-    pointer-events: none;
-  }
-
   /* Ensure pasted tables look decent */
   .editor table {
     border-collapse: collapse;
@@ -117,8 +112,7 @@
     <span>Paste from Word, Google Docs, or type directly</span>
     <button class="mode-toggle" id="modeToggle" title="Toggle HTML source view">View Source</button>
   </div>
-  <div class="editor" id="editor" contenteditable="true"
-       data-placeholder="Paste content here or start typing..."></div>
+  <div class="editor" id="editor" contenteditable="true"></div>
   <textarea class="source-view" id="sourceView"></textarea>
 </div>
 
@@ -128,7 +122,9 @@
   new WordPasteEditor('#editor', {
     sourceView: '#sourceView',
     sourceToggle: '#modeToggle',
-    toolbar: true
+    toolbar: true,
+    placeholder: 'Paste content here or start typing...',
+    autofocus: true  // this page is nothing but the editor
   });
 </script>
 </body>
