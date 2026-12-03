@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.1
+
+- The link box's placeholder is drawn at three quarters of the box's text colour (2.1.0: 60%).
+  At 60% it was readable when that text was black or nearly white, and too faint when it was a
+  grey: a dark grey text on white left the placeholder at 3.3:1, under the 4.5:1 mark. Setting
+  `--wpe-pop-muted` still overrides it.
+
 ## 2.1.0
 
 - After the `bulletList` or `numberedList` button, the cursor stays where it was. Before, in

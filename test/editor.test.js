@@ -487,6 +487,14 @@
         "--wpe-bg": "#1f2937", "--wpe-fg": "#e5e7eb", "--wpe-border": "#4b5563",
         "--wpe-pop-bg": "#191c22", "--wpe-pop-fg": "#e5e7eb",
         "--wpe-primary-bg": "#1d4ed8", "--wpe-primary-fg": "#ffffff", "--wpe-danger": "#fca5a5"
+      },
+      // Text that is a grey and not black: the placeholder is a share of it, and a
+      // share of 60% fell under the mark in both of these.
+      "dark grey text on white": { "--wpe-pop-bg": "#ffffff", "--wpe-pop-fg": "#374151" },
+      "light grey text on a mid-dark popover": {
+        "--wpe-bg": "#2b3038", "--wpe-fg": "#e4e6e8", "--wpe-border": "#59616c",
+        "--wpe-pop-bg": "#363c44", "--wpe-pop-fg": "#e4e6e8",
+        "--wpe-primary-bg": "#1d4ed8", "--wpe-primary-fg": "#ffffff", "--wpe-danger": "#fecaca"
       }
     };
 

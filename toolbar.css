@@ -238,10 +238,12 @@
 }
 
 /* Where the browser can mix colours, the default is a lighter shade of the
-   box's own text colour, so it follows --wpe-pop-fg onto any background. */
+   box's own text colour, so it follows --wpe-pop-fg onto any background.
+   Three quarters of it, and not less: at 60% the placeholder fell under the
+   4.5:1 mark whenever that text colour was a grey and not black. */
 @supports (color: color-mix(in srgb, red 50%, blue)) {
     .wpe-tb-label input[type="text"]::placeholder {
-        color: var(--wpe-pop-muted, color-mix(in srgb, currentColor 60%, transparent));
+        color: var(--wpe-pop-muted, color-mix(in srgb, currentColor 75%, transparent));
     }
 }
 
