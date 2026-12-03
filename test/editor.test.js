@@ -664,10 +664,11 @@
     assert.equal(inputs.n, 0);
 
     // What the page itself had set stays as the page set it
-    var own = T.mount("", { contenteditable: "true", "data-placeholder": "the page's own" });
+    var own = T.mount("", { contenteditable: "true", "data-placeholder": "the page's own", "class": "wpe-editor mine" });
     new WordPasteEditor(own, { placeholder: "not used", autofocus: false }).destroy();
     assert.equal(own.getAttribute("contenteditable"), "true");
     assert.equal(own.getAttribute("data-placeholder"), "the page's own");
+    assert.equal(own.className, "wpe-editor mine", "also the class wpe-editor, when the page had it there first");
   });
 
   test("create, destroy, create on one element leaves one working editor (React StrictMode)", function () {

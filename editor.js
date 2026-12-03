@@ -73,6 +73,8 @@
       this._before[OWN_ATTRS[i]] = this._editor.getAttribute(OWN_ATTRS[i]);
     }
 
+    // A page may use this class name itself: only take it away again if it was not there
+    this._hadClass = this._editor.classList.contains("wpe-editor");
     this._editor.classList.add("wpe-editor");
 
     if (!this._editor.isContentEditable) {
@@ -996,7 +998,7 @@
       this._toolbar = null;
     }
 
-    el.classList.remove("wpe-editor");
+    if (!this._hadClass) el.classList.remove("wpe-editor");
     el.classList.remove("wpe-empty");
     el.classList.remove("wpe-readonly");
     for (var i = 0; i < OWN_ATTRS.length; i++) {

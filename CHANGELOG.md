@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.2
+
+- `destroy()` leaves the class `wpe-editor` on an element that already had it before the
+  editor was created. It used to remove the class even then, which took away the styling of a
+  page that uses that class name itself.
+
 ## 2.1.1
 
 - The link box's placeholder is drawn at three quarters of the box's text colour (2.1.0: 60%).
