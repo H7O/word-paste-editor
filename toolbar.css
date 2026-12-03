@@ -13,6 +13,7 @@
      --wpe-focus-ring         keyboard focus outline
      --wpe-pop-bg             popover background, and its buttons and inputs
      --wpe-pop-fg             popover text
+     --wpe-pop-muted          the link box's placeholder
      --wpe-primary-bg         the popover's main button ("Insert link")
      --wpe-primary-fg         its text
      --wpe-primary-hover-bg   the same button under the pointer
@@ -228,6 +229,20 @@
     color: var(--wpe-pop-fg, FieldText);
     font: inherit;
     font-weight: normal;
+}
+
+/* A browser's own placeholder grey is hard to read on a dark popover. */
+.wpe-tb-label input[type="text"]::placeholder {
+    color: var(--wpe-pop-muted, #6b7280);
+    opacity: 1; /* Firefox fades placeholders */
+}
+
+/* Where the browser can mix colours, the default is a lighter shade of the
+   box's own text colour, so it follows --wpe-pop-fg onto any background. */
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+    .wpe-tb-label input[type="text"]::placeholder {
+        color: var(--wpe-pop-muted, color-mix(in srgb, currentColor 60%, transparent));
+    }
 }
 
 .wpe-tb-err {

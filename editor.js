@@ -855,9 +855,46 @@
   function exec(st, cmd, value, useCss) {
     restore(st);
     try { document.execCommand("styleWithCSS", false, useCss); } catch (e) { /* not supported */ }
+    var release = MOVES_CURSOR[cmd] ? holdCursor() : null;
     document.execCommand(cmd, false, value);
+    if (release) release();
     changed(st);
     refresh(st);
+  }
+
+  /**
+   * Commands after which Chrome leaves the cursor at the start of the line:
+   * a person types a line, makes it a list item, and what they type next
+   * lands in front of it.
+   */
+  var MOVES_CURSOR = { insertUnorderedList: true, insertOrderedList: true };
+
+  /**
+   * Keep a plain cursor in its place through such a command. The browser
+   * rebuilds the line, so the cursor's text node is gone afterwards; but it
+   * carries a selected range across. So the text from the start of its node
+   * up to the cursor is selected for the length of the command, and the
+   * function returned here collapses the selection back onto the cursor.
+   * (From the start of the node, not one character back: that could be half
+   * of an emoji, or a letter without its accent, and such a range is lost.)
+   * Returns null when there is no plain cursor inside text to hold on to.
+   */
+  function holdCursor() {
+    var sel = window.getSelection();
+    var node = sel && sel.anchorNode;
+    if (!node || !sel.isCollapsed || node.nodeType !== 3 || !sel.setBaseAndExtent) return null;
+
+    var at = sel.anchorOffset;
+    if (at > 0) {
+      sel.setBaseAndExtent(node, 0, node, at);
+      return function () { if (sel.rangeCount) sel.collapseToEnd(); };
+    }
+    if (node.length > 0) {
+      // At the very start of the node: hold the whole node, and go back to its start
+      sel.setBaseAndExtent(node, 0, node, node.length);
+      return function () { if (sel.rangeCount) sel.collapseToStart(); };
+    }
+    return null;
   }
 
   // Code that saves the editor's HTML listens for "input". execCommand fires

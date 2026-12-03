@@ -376,6 +376,169 @@
     assert.equal(el.querySelectorAll("ul").length, 0);
   });
 
+  /** The editor's text with "|" where the cursor is. The browser rebuilds the line, so nodes cannot be compared. */
+  function cursorIn(el) {
+    var sel = window.getSelection();
+    var upToCursor = document.createRange();
+    upToCursor.selectNodeContents(el);
+    upToCursor.setEnd(sel.anchorNode, sel.anchorOffset);
+    var before = upToCursor.toString();
+    return before + "|" + el.textContent.slice(before.length);
+  }
+
+  function textNodes(el) {
+    var walker = document.createTreeWalker(el, 4, null, false);
+    var nodes = [];
+    var node;
+    while ((node = walker.nextNode())) nodes.push(node);
+    return nodes;
+  }
+
+  test("after a list button the cursor is still where the person left it", async function () {
+    // Chrome puts a plain cursor at the start of the line when the line becomes a list item.
+    // Each case: the content, which text node the cursor is in, and where in it (-1: at its end).
+    var cases = [
+      ["abcdef", 0, -1],                                              // a line just typed
+      ["<div>abcdef</div>", 0, 2],                                    // the middle of a line
+      ["<div>abcdef</div>", 0, 0],                                    // its start
+      ["<div>one</div><div>two</div><div>three</div>", 1, -1],        // a later line
+      ["<div>abc<b>def</b>ghi</div>", 1, 0],                          // where bold text begins
+      ["<ol><li>one</li><li>two</li></ol>", 1, 2],                    // in a list already
+      ["<table><tbody><tr><td>cell text</td></tr></tbody></table>", 0, 4],
+      ["<div>ab😀</div>", 0, -1],                           // after an emoji (two code units)
+      ["<div dir=\"rtl\">مَرْحَبًا</div>", 0, -1] // Arabic with vowel marks
+    ];
+    var names = ["numberedList", "bulletList"];
+
+    for (var n = 0; n < names.length; n++) {
+      for (var c = 0; c < cases.length; c++) {
+        var el = T.mount(cases[c][0]);
+        T.make(el, { toolbar: ["bulletList", "numberedList"] });
+        var node = textNodes(el)[cases[c][1]];
+        var at = cases[c][2] < 0 ? node.length : cases[c][2];
+        el.focus();
+        window.getSelection().setBaseAndExtent(node, at, node, at);
+        await tick();
+
+        var before = cursorIn(el);
+        button(el, names[n]).click();
+        assert.equal(cursorIn(el), before, names[n] + " on " + cases[c][0]);
+        assert.ok(window.getSelection().isCollapsed, names[n] + ": still a plain cursor, nothing selected");
+      }
+    }
+
+    // What it is for: type a line, make it a list item, go on typing
+    var typed = T.mount();
+    T.make(typed, { toolbar: ["numberedList"] });
+    T.type(typed, "abc");
+    await tick();
+    button(typed, "numberedList").click();
+    document.execCommand("insertText", false, "!");
+    assert.equal(typed.innerHTML, "<ol><li>abc!</li></ol>");
+
+    // Several lines selected: they all become items, and stay selected
+    var two = T.mount("<div>one</div><div>two</div>");
+    T.make(two, { toolbar: ["bulletList"] });
+    two.focus();
+    window.getSelection().setBaseAndExtent(textNodes(two)[0], 1, textNodes(two)[1], 2);
+    await tick();
+    var selected = window.getSelection().toString().replace(/\s/g, "");
+    button(two, "bulletList").click();
+    assert.equal(two.querySelectorAll("ul > li").length, 2);
+    assert.equal(window.getSelection().toString().replace(/\s/g, ""), selected);
+    assert.equal(selected, "netw");
+  });
+
+  // ────────── Popover colours ─────────────────────────────────
+
+  /** A computed colour as [r, g, b, alpha]: "rgb(1, 2, 3)", "rgba(...)" or "color(srgb 0 0 0 / 0.6)". */
+  function parseColor(css) {
+    var m = /^rgba?\(([^)]+)\)$/.exec(css);
+    if (m) {
+      var p = m[1].split(/[\s,\/]+/).map(parseFloat);
+      return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
+    }
+    m = /^color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.e-]+))?\)$/.exec(css);
+    if (m) return [m[1] * 255, m[2] * 255, m[3] * 255, m[4] === undefined ? 1 : parseFloat(m[4])];
+    throw new Error("cannot read the colour " + css);
+  }
+
+  /** The contrast between a text colour and the opaque background it lies on (WCAG's formula). */
+  function contrast(text, background) {
+    var fg = parseColor(text);
+    var bg = parseColor(background);
+    function luminance(c) {
+      var v = [0, 1, 2].map(function (i) {
+        var x = (fg === c ? fg[i] * fg[3] + bg[i] * (1 - fg[3]) : c[i]) / 255; // see-through text shows its background
+        return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+    }
+    var a = luminance(fg);
+    var b = luminance(bg);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  }
+
+  test("text in the popovers is readable, in the default colours and on a dark popover", async function () {
+    var themes = {
+      "default colours": {},
+      // What a dark page sets. Note: no --wpe-pop-muted. The placeholder has to follow --wpe-pop-fg.
+      "a dark popover": {
+        "--wpe-bg": "#1f2937", "--wpe-fg": "#e5e7eb", "--wpe-border": "#4b5563",
+        "--wpe-pop-bg": "#191c22", "--wpe-pop-fg": "#e5e7eb",
+        "--wpe-primary-bg": "#1d4ed8", "--wpe-primary-fg": "#ffffff", "--wpe-danger": "#fca5a5"
+      }
+    };
+
+    for (var name in themes) {
+      var el = T.mount();
+      for (var property in themes[name]) el.parentNode.style.setProperty(property, themes[name][property]);
+      T.make(el, { toolbar: true });
+      T.caretToEnd(el);
+      await tick();
+
+      var readable = function (what, text, background) {
+        var ratio = contrast(text, background);
+        assert.ok(ratio >= 4.5, name + ", " + what + ": contrast " + ratio.toFixed(2) + " is under 4.5 (" + text + " on " + background + ")");
+      };
+      var style = function (node, pseudo) { return getComputedStyle(node, pseudo || null); };
+
+      // The link popover, with its error line showing
+      button(el, "link").click();
+      var pop = toolbarOf(el).querySelector(".wpe-tb-linkpop");
+      var input = pop.querySelector("input");
+      input.value = "javascript:alert(1)";
+      pop.querySelector(".wpe-tb-primary").click();
+      var popBg = style(pop).backgroundColor;
+      var primary = pop.querySelector(".wpe-tb-primary");
+
+      readable("the label", style(pop.querySelector(".wpe-tb-label")).color, popBg);
+      readable("the typed address", style(input).color, style(input).backgroundColor);
+      readable("the placeholder", style(input, "::placeholder").color, style(input).backgroundColor);
+      readable("the main button", style(primary).color, style(primary).backgroundColor);
+      readable("the error", style(pop.querySelector(".wpe-tb-err")).color, popBg);
+      assert.ok(style(input, "::placeholder").color !== style(input).color, name + ": the placeholder is lighter than typed text");
+      button(el, "link").click();
+
+      // The colour popover
+      button(el, "highlight").click();
+      var colours = toolbarOf(el).querySelector(".wpe-tb-pop");
+      var none = colours.querySelector(".wpe-tb-textbtn");
+      readable("the \"No colour\" button", style(none).color, style(none).backgroundColor);
+      readable("the \"More colours\" label", style(colours.querySelector(".wpe-tb-more")).color, style(colours).backgroundColor);
+      button(el, "highlight").click();
+    }
+
+    // And a page can set the placeholder's colour itself
+    var own = T.mount();
+    own.parentNode.style.setProperty("--wpe-pop-muted", "rgb(1, 2, 3)");
+    T.make(own, { toolbar: ["link"] });
+    T.caretToEnd(own);
+    await tick();
+    button(own, "link").click();
+    assert.equal(getComputedStyle(toolbarOf(own).querySelector("input"), "::placeholder").color, "rgb(1, 2, 3)");
+  });
+
   test("toolbar: true shows every button", function () {
     var el = T.mount();
     T.make(el, { toolbar: true });

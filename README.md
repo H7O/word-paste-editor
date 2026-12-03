@@ -260,6 +260,7 @@ Every colour of the toolbar is a custom property with the default as its fallbac
 | `--wpe-focus-ring` | `#3b82f6` | Keyboard focus outline |
 | `--wpe-pop-bg` | `#fff` | Popover background, and its buttons and inputs |
 | `--wpe-pop-fg` | inherited | Popover text |
+| `--wpe-pop-muted` | a lighter shade of the link box's text | The link box's placeholder. Follows `--wpe-pop-fg` by itself, so it stays readable on a dark popover |
 | `--wpe-primary-bg` | `#005596` | The popover's main button |
 | `--wpe-primary-fg` | `#fff` | Its text |
 | `--wpe-primary-hover-bg` | `#00467c` | The main button under the pointer |

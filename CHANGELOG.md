@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.0
+
+- After the `bulletList` or `numberedList` button, the cursor stays where it was. Before, in
+  Chrome, it jumped to the start of the line: a person who typed a line and then made it a
+  list item went on typing in front of what they had written.
+- The link box's placeholder (`https://`) is readable on a dark popover. It was the browser's
+  own grey, which is too faint there. It is now a lighter shade of the box's text colour, so it
+  follows `--wpe-pop-fg`, and a new custom property, `--wpe-pop-muted`, sets it directly.
+
 ## 2.0.0
 
 Two defaults change. Everything else is the same as 1.2.0.
