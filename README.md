@@ -234,7 +234,17 @@ Two stylesheets ship with the package. Use the ones you need.
 | `editor.css` | The `placeholder` option. Without it the placeholder is not drawn |
 | `toolbar.css` | The toolbar |
 
-The look of the editor element itself (border, padding, height, font) is yours: style the element as you would any other.
+The look of the editor element itself (border, padding, height, font) is yours: style the element as you would any other. So is the look of what is typed and pasted into it.
+
+One thing to watch for is a CSS reset. A reset that sets `padding: 0` on every element takes away the indent of lists, and their bullets and numbers then hang out of the editor, cut off. Some resets (Tailwind's base styles, for one) remove the bullets and numbers altogether. Give them back where the editor is, and wherever you later show the HTML:
+
+```css
+.my-editor ul, .my-editor ol { padding-inline-start: 2em; }
+
+/* only if your reset removes the markers too */
+.my-editor ul { list-style: disc; }
+.my-editor ol { list-style: decimal; }
+```
 
 Every colour of the toolbar is a custom property with the default as its fallback. To theme the toolbar, set them on `.wpe-toolbar` or on anything above it:
 

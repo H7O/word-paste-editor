@@ -64,6 +64,12 @@
     box-shadow: 0 0 0 2px rgba(74, 158, 255, 0.15);
   }
 
+  /* The reset at the top takes away the indent that lists have, and their
+     bullets and numbers would hang out of the box, cut off. Give it back. */
+  .editor ul, .editor ol {
+    padding-inline-start: 2em;
+  }
+
   /* Ensure pasted tables look decent */
   .editor table {
     border-collapse: collapse;

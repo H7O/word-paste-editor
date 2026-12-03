@@ -116,6 +116,10 @@ what they see is what will be saved.
 
 - The toolbar's buttons are `type="button"` and its inputs have no `name`: a surrounding
   `<form>` is never submitted by them and receives no extra field.
+- The look of the content is the page's. A CSS reset that zeroes the padding of every element
+  leaves lists in the editor without their indent, so bullets and numbers are cut off at its
+  edge, and Tailwind's base styles remove them altogether. Restore `padding-inline-start` (and
+  `list-style` if needed) for `ul` and `ol` inside the editor. `editor.css` does not do this.
 - Right-to-left: put `dir` and `lang` on the element or a parent. Text, placeholder and toolbar
   order follow. `alignLeft` and `alignRight` are physical: left stays left.
 - React: the editor adds classes to the element, so keep the element's `className` constant.
